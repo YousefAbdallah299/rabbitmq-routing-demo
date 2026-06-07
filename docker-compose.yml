@@ -1,0 +1,88 @@
+name: rabbitmq-messenger
+
+services:
+  rabbitmq:
+    hostname: rabbitmq
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  producer:
+    image: rabbitmq-messenger-producer
+    build:
+      context: ./producer
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  consumer:
+    image: rabbitmq-messenger-consumer
+    build:
+      context: ./consumer
+    restart: unless-stopped
+    ports:
+      - "9091:9091"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin
+      FRONTEND_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:8080
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  broadcast-consumer:
+    image: rabbitmq-messenger-broadcast-consumer
+    build:
+      context: ./broadcast-consumer
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: admin
+      SPRING_RABBITMQ_PASSWORD: admin
+      FRONTEND_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:8080
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  frontend:
+    image: rabbitmq-messenger-frontend
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      producer:
+        condition: service_started
+      consumer:
+        condition: service_started
+      broadcast-consumer:
+        condition: service_started
+
+volumes:
+  rabbitmq_data:
